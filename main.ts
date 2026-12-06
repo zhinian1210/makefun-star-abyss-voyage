@@ -1,19 +1,21 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Star Abyss Voyage — a make.fun best-space-exploration-game entry (Node 22, standard library
+// only): the game is this directory's game/ folder, plain static files a desktop browser loads
+// offline (game/index.html and its ES modules, no library and no network request), and the
+// program hands it in. It copies game/ and screenshots/ from beside this file to /output and
+// writes /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
+// The game: chart unknown star systems in a procedurally seeded abyss — manage fuel, hull and
+// crew morale, trade and upgrade at stations, and push one jump deeper than your last run.
+// Revision 2 (this entry's own hardening, not the kit starter's): after the copy, every handed-in
+// file is chmodded world-readable (0644) and every directory world-enterable (0755), because the
+// grader reads /output as a different user and a copied file keeps the mode it had beside this
+// file; then a one-line summary of the hand-in is printed for local runs.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { closeSync, lstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -38,11 +40,31 @@ const caps: DossierCaps = {
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
 };
+// Make the hand-in readable by any user (the grader reads /output as a user other than this
+// program's): files 0644, directories 0755, applied to everything just copied, then count what
+// was handed in for the summary line below.
+function makeWorldReadable(dir: string): number {
+  let files = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) {
+      chmodSync(p, 0o755);
+      files += makeWorldReadable(p);
+    } else if (e.isFile()) {
+      chmodSync(p, 0o644);
+      files++;
+    }
+  }
+  return files;
+}
+const handedIn = makeWorldReadable(join(out, 'game')) + makeWorldReadable(join(out, 'screenshots'));
+
 try {
   writeFileSync(
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  console.log(`Star Abyss Voyage handed in: ${handedIn} files, dossier ${statSync(join(out, 'dossier.json')).size} bytes`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
