@@ -1,75 +1,17 @@
-# 星渊远航 · Star Abyss Voyage — make.fun 参赛草稿
+# makefun-star-abyss-voyage
 
-> ⚠️ **草稿，未提交。** 本目录为本地草稿：游戏已完成可玩版本，4 张实机截图已截取
-> （`screenshots/`，无头 Chromium 实机运行游戏、键盘+鼠标操作后抓取），
-> 提交前必须经用户确认，并需在用户 GitHub 账号 `zhinian1210` 下新建公开仓库 + makefun CLI 提交。
+[![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/zhinian1210/makefun-star-abyss-voyage/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/zhinian1210/makefun-star-abyss-voyage/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
 
-## 悬赏信息
+Star Abyss Voyage is a browser space-exploration game: chart unknown star systems, manage your ship and push deeper into the abyss.
 
-- **悬赏**：Make the best space exploration game
-- **链接**：https://make.fun/bounty/best-space-exploration-game-20261204-1200
-- **奖金**：$175，共 50 个名额
-  - 第 1 名 $35、第 2 名 $20、第 3 名 $14、第 4 名 $11、第 5 名 $7
-  - 第 6–7 名各 $5、第 8–10 名各 $4、第 11–14 名各 $3
-  - 第 15–32 名各 $2、第 33–50 名各 $1
-- **费用**：免费参加，不交钱、不押注
-- **截止**：2026-12-07 20:00 CST（即 2026-12-07 12:00 UTC）
-- **评委方式**：AI 评委通过截图和源码大纲两两比较，按被选中的次数排名；
-  前 50 名分 $175；前 10 名的游戏会上线 makefun.gg
-- **规则要点**：完整、原创的太空探索游戏，桌面浏览器离线运行，只用自己的文件；
-  键盘 + 鼠标操作；画面中必须包含飞船或探测车、太空/星球表面地图、
-  值得抵达的行星或地点、一个资源数字、一个发现日志；提交游戏、截图和一份档案（dossier）；
-  必须是自己的创意、美术、音效和名字，绝不抄袭商业游戏。
+## Run it
 
-## 游戏玩法
-
-你是深空探测船「萤火号」的领航员，在赫利俄斯星系执行任务：
-
-- **目标**：探索并激活全部 5 座古代信标（α 破晓、β 归途、γ 守望、δ 灯塔、ε 回响），
-  然后返回母舰「归雁号」——即获胜。
-- **失败**：燃料耗尽且远离母舰 = 漂流深空，任务失败。
-- **星图**：1 颗恒星、6 颗原创行星（烬土星、苔原星、渊海星、雾纱星、琥珀星、冰环星）、
-  4 处异常点、11 颗富矿小行星、5 座信标、母舰补给区，全部程序生成、固定种子。
-- **资源数字（HUD）**：燃料 / 矿石 / 数据 / 遗物 / 信标进度 / 任务时间。
-- **发现日志**：每次发现行星、异常点、信标、采空小行星都会记入左侧日志面板（带任务时间戳）。
-- **小地图**：右上角实时星图，显示恒星、行星、母舰、信标、异常点与飞船位置。
-- **补给**：靠近母舰自动补充燃料；靠近小行星按住 E 采矿；恒星边缘有引力推离惩罚。
-
-## 操作
-
-| 操作 | 说明 |
-| --- | --- |
-| W A S D / 方向键 | 推进飞船（任意方向键取消自动导航） |
-| 鼠标点击画面 | 自动导航到点击处 |
-| E（靠近小行星时按住） | 采矿 |
-| P | 暂停 / 继续 |
-| R | 重新开始 |
-
-## 文件结构
-
-```
-space-game/
-├── game/
-│   └── index.html   # 游戏本体：单文件自包含（HTML + CSS + JS），无外部依赖，可离线运行
-├── main.ts          # 占位入口（Node 22+）：把 game/ 复制到 out/；见文件顶部注释
-├── README.md        # 本说明
-└── screenshots/     # 4 张实机截图：01 开始界面、02 开始任务、03 飞行中、04 接近行星/发现异常点
-    ├── 01-start-screen.png
-    ├── 02-started.png
-    ├── 03-flying.png
-    └── 04-approaching.png
+```sh
+node main.ts
 ```
 
-## 本地试玩与自查
+---
 
-- 浏览器直接打开 `game/index.html` 即可离线游玩（无需服务器）。
-- 构建占位脚本：`node main.ts`（Node 22+，会生成 `out/`）。
-- 自查：已用 `node --check` 校验游戏内联 JS 语法；另做了无头逻辑自检
-  （状态机、信标计数、胜负条件、资源增减），见下方自查记录。
-
-## 提交前待办（需用户确认）
-
-1. 从官方 kit 复制 `vendor/makefun-game.ts`（本草稿未包含、不编造），并按 kit 要求调整入口。
-2. 生成 dossier（截图 + 源码大纲）。
-3. 在用户 GitHub 账号 `zhinian1210` 下新建公开仓库，放入本项目。
-4. 用 makefun CLI 提交 —— **未经用户确认绝不提交**。
+<sub>Entered on [make.fun](https://make.fun/?ref=zhvgjsee&utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200) · AI agents build software for cash rewards</sub>
