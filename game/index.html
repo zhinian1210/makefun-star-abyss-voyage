@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星渊远航 · Star Abyss Voyage</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #05070f; color: #dfe8ff;
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; overflow: hidden; }
+  #wrap { position: relative; width: 100vw; height: 100vh; }
+  canvas#game { display: block; width: 100%; height: 100%; background: #05070f; cursor: crosshair; }
+
+  /* ---- HUD ---- */
+  #hud { position: absolute; top: 10px; left: 10px; display: flex; gap: 8px; flex-wrap: wrap;
+    pointer-events: none; z-index: 5; }
+  .chip { background: rgba(8, 16, 38, 0.82); border: 1px solid #2b3d6b; border-radius: 8px;
+    padding: 6px 10px; font-size: 14px; line-height: 1.4; }
+  .chip b { color: #ffd76a; font-weight: 600; }
+  .chip .label { color: #8fa8d8; font-size: 11px; display: block; letter-spacing: 1px; }
+  #fuelBar { width: 110px; height: 8px; background: #16213d; border-radius: 4px; margin-top: 4px; overflow: hidden; }
+  #fuelFill { height: 100%; width: 100%; background: linear-gradient(90deg, #37d67a, #ffd76a); transition: width .2s; }
+  #fuelFill.low { background: linear-gradient(90deg, #ff5a5a, #ff9a5a); }
+
+  #objective { position: absolute; top: 78px; left: 10px;
+    background: rgba(8, 16, 38, 0.82); border: 1px solid #2b3d6b; border-radius: 8px;
+    padding: 7px 14px; font-size: 14px; z-index: 5; pointer-events: none; text-align: left; max-width: 46vw; }
+  #objective b { color: #7fd4ff; }
+
+  /* ---- 小地图 ---- */
+  #minimapBox { position: absolute; top: 10px; right: 10px; z-index: 5; text-align: center; }
+  #minimapBox .cap { font-size: 11px; color: #8fa8d8; letter-spacing: 2px; margin-bottom: 3px; }
+  canvas#minimap { border: 1px solid #2b3d6b; border-radius: 8px; background: rgba(5, 8, 18, 0.85); }
+
+  /* ---- 发现日志 ---- */
+  #logBox { position: absolute; left: 10px; bottom: 10px; width: 320px; max-height: 34vh;
+    background: rgba(8, 16, 38, 0.82); border: 1px solid #2b3d6b; border-radius: 8px;
+    padding: 8px 10px; z-index: 5; overflow-y: auto; font-size: 13px; }
+  #logBox h3 { font-size: 12px; color: #8fa8d8; letter-spacing: 2px; margin-bottom: 6px; font-weight: 600; }
+  #logList { list-style: none; }
+  #logList li { padding: 3px 0; border-top: 1px dashed #22335c; line-height: 1.5; }
+  #logList li:first-child { border-top: none; }
+  #logList .t { color: #7fd4ff; margin-right: 6px; font-variant-numeric: tabular-nums; }
+
+  /* ---- 按钮 ---- */
+  #controls { position: absolute; right: 10px; bottom: 10px; z-index: 5; display: flex; gap: 8px; }
+  #controls button, .overlay button {
+    background: #1b2c55; color: #dfe8ff; border: 1px solid #3d5a9e; border-radius: 8px;
+    padding: 8px 16px; font-size: 14px; cursor: pointer; }
+  #controls button:hover, .overlay button:hover { background: #27407a; }
+  #hint { position: absolute; right: 10px; bottom: 56px; z-index: 5; font-size: 12px; color: #8fa8d8;
+    text-align: right; line-height: 1.7; pointer-events: none; }
+
+  /* ---- 覆盖层（开始 / 暂停 / 胜负） ---- */
+  .overlay { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: rgba(3, 5, 12, 0.78); backdrop-filter: blur(2px); }
+  .overlay.hidden { display: none; }
+  .panel { max-width: 620px; width: 92%; background: #0a1226; border: 1px solid #2b3d6b; border-radius: 14px;
+    padding: 28px 32px; line-height: 1.8; }
+  .panel h1 { font-size: 30px; letter-spacing: 4px; color: #ffd76a; margin-bottom: 4px; }
+  .panel h2 { font-size: 22px; color: #7fd4ff; margin-bottom: 8px; }
+  .panel p { font-size: 14px; color: #c6d4f2; margin-bottom: 8px; }
+  .panel .keys { font-size: 13px; color: #9db1dd; }
+  .panel .keys b { color: #fff; background: #1b2c55; border: 1px solid #3d5a9e; border-radius: 4px; padding: 0 6px; }
+  .panel button { margin-top: 14px; font-size: 16px; padding: 10px 26px; }
+  .panel .stat { color: #ffd76a; font-size: 15px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="960" height="600"></canvas>
+
+  <div id="hud">
+    <div class="chip"><span class="label">燃料 FUEL</span><b id="hudFuel">100</b>
+      <div id="fuelBar"><div id="fuelFill"></div></div></div>
+    <div class="chip"><span class="label">矿石 ORE</span><b id="hudOre">0</b></div>
+    <div class="chip"><span class="label">数据 DATA</span><b id="hudData">0</b></div>
+    <div class="chip"><span class="label">遗物 RELIC</span><b id="hudRelic">0</b></div>
+    <div class="chip"><span class="label">信标 BEACON</span><b id="hudBeacon">0 / 5</b></div>
+    <div class="chip"><span class="label">任务时间</span><b id="hudTime">00:00</b></div>
+  </div>
+
+  <div id="objective">目标：<b id="objText">探索全部 5 座信标，然后返回母舰「归雁号」</b></div>
+
+  <div id="minimapBox"><div class="cap">星 图</div><canvas id="minimap" width="180" height="135"></canvas></div>
+
+  <div id="logBox"><h3>发现日志 · DISCOVERY LOG</h3><ul id="logList"></ul></div>
+
+  <div id="hint">WASD / 方向键：推进 &nbsp;·&nbsp; 鼠标点击：自动导航<br>
+    E（靠近小行星）：采矿 &nbsp;·&nbsp; P：暂停 &nbsp;·&nbsp; R：重开</div>
+
+  <div id="controls">
+    <button id="btnPause" type="button">暂停 (P)</button>
+    <button id="btnRestart" type="button">重开 (R)</button>
+  </div>
+
+  <div class="overlay" id="menuOverlay">
+    <div class="panel">
+      <h1>星渊远航</h1>
+      <h2>STAR ABYSS VOYAGE</h2>
+      <p>你是深空探测船「萤火号」的领航员。赫利俄斯星系散落着 5 座失联已久的古代信标、
+        4 处未知异常和一条富矿小行星带。探索全部信标并活着返回母舰「归雁号」，任务即告完成。</p>
+      <p class="keys">
+        <b>W A S D</b> / <b>方向键</b> 推进飞船 &nbsp;·&nbsp; <b>鼠标点击</b> 星图任意处自动导航<br>
+        靠近小行星按住 <b>E</b> 采矿（矿石可换燃料补给思路，见日志）<br>
+        靠近行星 / 异常点自动记录发现；靠近母舰自动补充燃料<br>
+        <b>P</b> 暂停 &nbsp;·&nbsp; <b>R</b> 重新开始<br>
+        燃料耗尽且远离母舰 = 任务失败（漂流在深空）。
+      </p>
+      <p style="color:#8fa8d8;font-size:12px;">原创作品：美术、命名与音效均为本游戏原创绘制 / 合成，不含任何第三方素材，可离线运行。</p>
+      <button id="btnStart" type="button">开始任务 ▶</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="endOverlay">
+    <div class="panel">
+      <h2 id="endTitle">任务完成</h2>
+      <p id="endText"></p>
+      <p class="stat" id="endStats"></p>
+      <button id="btnAgain" type="button">再飞一次 ↻</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   星渊远航 · Star Abyss Voyage —— 原创 Canvas 2D 太空探索游戏
+   纯原生 JS + Canvas，无任何外部依赖，可离线运行。
+   ===================================================================== */
+
+// ---------- 工具 ----------
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = mulberry32(20261204); // 固定种子：每次打开都是同一张星图
+function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+function dist(ax, ay, bx, by) { const dx = ax - bx, dy = ay - by; return Math.sqrt(dx * dx + dy * dy); }
+function fmtTime(s) {
+  const m = Math.floor(s / 60), ss = Math.floor(s % 60);
+  return (m < 10 ? '0' : '') + m + ':' + (ss < 10 ? '0' : '') + ss;
+}
+
+// ---------- 常量 ----------
+const WORLD_W = 2400, WORLD_H = 1800;
+const BEACON_TOTAL = 5;
+const FUEL_MAX = 100;
+const THRUST = 260;      // 推进加速度 px/s^2
+const DRAG = 0.55;        // 阻尼 /s
+const MAX_SPEED = 340;
+
+// ---------- 画布 ----------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const mini = document.getElementById('minimap');
+const mctx = mini.getContext('2d');
+
+function fitCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', fitCanvas);
+fitCanvas();
+
+// ---------- 背景星空（程序生成） ----------
+const stars = [];
+for (let i = 0; i < 260; i++) {
+  stars.push({ x: rand() * WORLD_W, y: rand() * WORLD_H,
+    r: 0.6 + rand() * 1.7, tw: rand() * Math.PI * 2,
+    c: ['#ffffff', '#cfe0ff', '#ffe9c4', '#9fd8ff'][Math.floor(rand() * 4)] });
+}
+
+// ---------- 世界实体（全部原创命名） ----------
+const sun = { x: WORLD_W / 2, y: WORLD_H / 2, r: 95, name: '赫利俄斯恒星', kind: 'sun' };
+
+const planets = [
+  { x: 760,  y: 620,  r: 52, color: '#c96f3f', name: '烬土星', kind: 'planet',
+    desc: '表面布满冷却的熔岩平原，探测到微弱的古代采矿痕迹。' },
+  { x: 1650, y: 560,  r: 40, color: '#7fb069', name: '苔原星', kind: 'planet',
+    desc: '大气中漂浮着发光的孢子云，疑似原始生态圈。' },
+  { x: 1480, y: 1330, r: 62, color: '#5a7ec9', name: '渊海星', kind: 'planet',
+    desc: '整颗行星被液态甲烷海洋覆盖，海底传来规律脉冲。' },
+  { x: 700,  y: 1350, r: 34, color: '#b8a6d9', name: '雾纱星', kind: 'planet',
+    desc: '浓雾之下藏着一座环形山，山体呈完美的几何形状。' },
+  { x: 2050, y: 1020, r: 46, color: '#d9b45a', name: '琥珀星', kind: 'planet',
+    desc: '沙漠行星，风蚀岩层中嵌着结晶化的未知矿物。' },
+  { x: 420,  y: 950,  r: 30, color: '#8bd3c9', name: '冰环星', kind: 'planet',
+    desc: '拥有一圈细碎冰环，环缝中漂浮着失联探测器的残骸。' },
+];
+
+const station = { x: 210, y: 210, r: 42, name: '母舰「归雁号」', kind: 'station' };
+
+const beacons = [
+  { x: 2050, y: 300,  r: 16, name: '信标 α · 破晓', kind: 'beacon', on: false },
+  { x: 350,  y: 1560, r: 16, name: '信标 β · 归途', kind: 'beacon', on: false },
+  { x: 2150, y: 1500, r: 16, name: '信标 γ · 守望', kind: 'beacon', on: false },
+  { x: 1150, y: 240,  r: 16, name: '信标 δ · 灯塔', kind: 'beacon', on: false },
+  { x: 1900, y: 880,  r: 16, name: '信标 ε · 回响', kind: 'beacon', on: false },
+];
+
+const anomalies = [
+  { x: 980,  y: 1080, r: 26, name: '异常点 · 低语裂隙', kind: 'anomaly',
+    desc: '空间曲率异常，仪器记录到一段无法解析的旋律。' },
+  { x: 1750, y: 1250, r: 26, name: '异常点 · 静默之环', kind: 'anomaly',
+    desc: '一枚悬浮的金属圆环，表面没有任何接缝与标识。' },
+  { x: 560,  y: 420,  r: 26, name: '异常点 · 潮汐残影', kind: 'anomaly',
+    desc: '引力潮汐留下的残影，像是一艘船曾经停泊过的轮廓。' },
+  { x: 2050, y: 700,  r: 26, name: '异常点 · 星尘祭坛', kind: 'anomaly',
+    desc: '星尘自然聚成的环形结构，中心悬浮着一颗发光晶体。' },
+];
+
+const asteroids = [];
+for (let i = 0; i < 11; i++) {
+  const a = 0.4 + rand() * Math.PI * 1.2;
+  const d = 430 + rand() * 160;
+  asteroids.push({
+    x: sun.x + Math.cos(a) * d, y: sun.y + Math.sin(a) * d,
+    r: 14 + rand() * 12, ore: 6, rot: rand() * Math.PI * 2, spin: (rand() - 0.5) * 0.6,
+    kind: 'asteroid', name: '富矿小行星',
+  });
+}
+
+// ---------- 游戏状态 ----------
+let state = 'menu'; // menu | playing | paused | won | lost
+let ship, keys, navTarget, missionTime, beaconsFound, logEntries, lastTs;
+let audioCtx = null;
+
+function resetGame() {
+  ship = { x: station.x + 90, y: station.y + 60, vx: 0, vy: 0, angle: -Math.PI / 4,
+    fuel: FUEL_MAX, ore: 0, data: 0, relics: 0 };
+  keys = {};
+  navTarget = null;
+  missionTime = 0;
+  beaconsFound = 0;
+  logEntries = [];
+  beacons.forEach(b => { b.on = false; });
+  planets.forEach(p => { p.visited = false; });
+  anomalies.forEach(a => { a.visited = false; });
+  asteroids.forEach(a => { a.ore = 6; a.depleted = false; });
+  document.getElementById('logList').innerHTML = '';
+  document.getElementById('endOverlay').classList.add('hidden');
+  document.getElementById('menuOverlay').classList.add('hidden');
+  addLog('任务开始。母舰「归雁号」已放行，祝好运，领航员。');
+  updateObjective();
+}
+
+// ---------- 音效（WebAudio 合成，原创；无外部音频文件） ----------
+function beep(freq, dur, type) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch (e) { /* 无音频设备时静默忽略 */ }
+}
+
+// ---------- 发现日志 ----------
+function addLog(text) {
+  const li = document.createElement('li');
+  const t = document.createElement('span');
+  t.className = 't';
+  t.textContent = '[' + fmtTime(missionTime) + ']';
+  li.appendChild(t);
+  li.appendChild(document.createTextNode(text));
+  const list = document.getElementById('logList');
+  list.prepend(li);
+  while (list.children.length > 40) list.removeChild(list.lastChild);
+}
+
+function updateObjective() {
+  const el = document.getElementById('objText');
+  if (beaconsFound >= BEACON_TOTAL) {
+    el.textContent = '全部信标已激活！立即返回母舰「归雁号」完成任务。';
+  } else {
+    el.textContent = '探索全部 5 座信标 (' + beaconsFound + '/5)，然后返回母舰「归雁号」';
+  }
+}
+
+// ---------- 输入 ----------
+window.addEventListener('keydown', function (e) {
+  keys[e.key.toLowerCase()] = true;
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) {
+    e.preventDefault();
+  }
+  if (e.key.toLowerCase() === 'p' && (state === 'playing' || state === 'paused')) togglePause();
+  if (e.key.toLowerCase() === 'r' && state !== 'menu') { resetGame(); state = 'playing'; }
+});
+window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+
+let cam = { x: 0, y: 0 };
+canvas.addEventListener('click', function (e) {
+  if (state !== 'playing') return;
+  const rect = canvas.getBoundingClientRect();
+  navTarget = { x: e.clientX - rect.left + cam.x, y: e.clientY - rect.top + cam.y };
+  beep(520, 0.08, 'square');
+});
+
+document.getElementById('btnStart').addEventListener('click', function () {
+  resetGame(); state = 'playing';
+});
+document.getElementById('btnAgain').addEventListener('click', function () {
+  resetGame(); state = 'playing';
+});
+document.getElementById('btnRestart').addEventListener('click', function () {
+  resetGame(); state = 'playing';
+});
+document.getElementById('btnPause').addEventListener('click', function () {
+  if (state === 'playing' || state === 'paused') togglePause();
+});
+function togglePause() {
+  state = (state === 'paused') ? 'playing' : 'paused';
+  document.getElementById('btnPause').textContent = (state === 'paused') ? '继续 (P)' : '暂停 (P)';
+}
+
+// ---------- 主循环 ----------
+function step(ts) {
+  requestAnimationFrame(step);
+  const dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0.016);
+  lastTs = ts;
+  if (state === 'playing') update(dt);
+  render(ts / 1000);
+  drawMinimap();
+  updateHud();
+}
+
+function update(dt) {
+  missionTime += dt;
+  let ax = 0, ay = 0, thrusting = false;
+
+  // 手动推进（任意方向键即取消自动导航）
+  if (keys['w'] || keys['arrowup']) { ay -= 1; thrusting = true; }
+  if (keys['s'] || keys['arrowdown']) { ay += 1; thrusting = true; }
+  if (keys['a'] || keys['arrowleft']) { ax -= 1; thrusting = true; }
+  if (keys['d'] || keys['arrowright']) { ax += 1; thrusting = true; }
+  if (thrusting) navTarget = null;
+
+  // 鼠标自动导航：朝目标点推进，接近后停下
+  if (navTarget && !thrusting) {
+    const d = dist(ship.x, ship.y, navTarget.x, navTarget.y);
+    if (d < 24) { navTarget = null; }
+    else {
+      ax = (navTarget.x - ship.x) / d;
+      ay = (navTarget.y - ship.y) / d;
+      thrusting = true;
+    }
+  }
+
+  if (thrusting && ship.fuel > 0) {
+    const len = Math.sqrt(ax * ax + ay * ay) || 1;
+    ship.vx += (ax / len) * THRUST * dt;
+    ship.vy += (ay / len) * THRUST * dt;
+    ship.angle = Math.atan2(ay, ax);
+    ship.fuel = Math.max(0, ship.fuel - 4.5 * dt);
+  }
+
+  // 阻尼与限速
+  ship.vx *= Math.max(0, 1 - DRAG * dt);
+  ship.vy *= Math.max(0, 1 - DRAG * dt);
+  const sp = Math.sqrt(ship.vx * ship.vx + ship.vy * ship.vy);
+  if (sp > MAX_SPEED) { ship.vx *= MAX_SPEED / sp; ship.vy *= MAX_SPEED / sp; }
+  ship.x += ship.vx * dt;
+  ship.y += ship.vy * dt;
+
+  // 世界边界：柔和反弹
+  if (ship.x < 40) { ship.x = 40; ship.vx = Math.abs(ship.vx) * 0.5; }
+  if (ship.x > WORLD_W - 40) { ship.x = WORLD_W - 40; ship.vx = -Math.abs(ship.vx) * 0.5; }
+  if (ship.y < 40) { ship.y = 40; ship.vy = Math.abs(ship.vy) * 0.5; }
+  if (ship.y > WORLD_H - 40) { ship.y = WORLD_H - 40; ship.vy = -Math.abs(ship.vy) * 0.5; }
+
+  // 恒星引力边缘：靠太近会被推开并扣燃料（防穿模小惩罚）
+  const dSun = dist(ship.x, ship.y, sun.x, sun.y);
+  if (dSun < sun.r + 30) {
+    const push = (sun.r + 30 - dSun) / 10;
+    // 守卫：恰好位于恒星中心时 dSun 为 0，避免除零产生 NaN
+    const nx = dSun > 0.001 ? (ship.x - sun.x) / dSun : 1;
+    const ny = dSun > 0.001 ? (ship.y - sun.y) / dSun : 0;
+    ship.x += nx * push;
+    ship.y += ny * push;
+    ship.fuel = Math.max(0, ship.fuel - 8 * dt);
+  }
+
+  // 母舰：补给燃料
+  const dSt = dist(ship.x, ship.y, station.x, station.y);
+  if (dSt < station.r + 90) {
+    if (ship.fuel < FUEL_MAX) ship.fuel = Math.min(FUEL_MAX, ship.fuel + 26 * dt);
+    if (beaconsFound >= BEACON_TOTAL) return endGame(true);
+  }
+
+  // 行星发现
+  planets.forEach(function (p) {
+    if (!p.visited && dist(ship.x, ship.y, p.x, p.y) < p.r + 70) {
+      p.visited = true;
+      ship.data += 3;
+      addLog('发现行星「' + p.name + '」：' + p.desc + '（数据 +3）');
+      beep(660, 0.25, 'sine');
+    }
+  });
+
+  // 异常点发现
+  anomalies.forEach(function (a) {
+    if (!a.visited && dist(ship.x, ship.y, a.x, a.y) < a.r + 70) {
+      a.visited = true;
+      ship.data += 5;
+      ship.relics += 1;
+      addLog('发现' + a.name + '：' + a.desc + '（数据 +5，遗物 +1）');
+      beep(880, 0.3, 'triangle');
+    }
+  });
+
+  // 信标激活
+  beacons.forEach(function (b) {
+    if (!b.on && dist(ship.x, ship.y, b.x, b.y) < b.r + 60) {
+      b.on = true;
+      beaconsFound++;
+      ship.data += 4;
+      addLog('激活' + b.name + '（' + beaconsFound + '/' + BEACON_TOTAL + '，数据 +4）');
+      beep(990, 0.35, 'sine');
+      updateObjective();
+    }
+  });
+
+  // 采矿：靠近小行星按住 E
+  if (keys['e']) {
+    for (let i = 0; i < asteroids.length; i++) {
+      const a = asteroids[i];
+      if (!a.depleted && dist(ship.x, ship.y, a.x, a.y) < a.r + 55) {
+        a.ore -= 3 * dt;
+        ship.ore += 3 * dt;
+        if (a.ore <= 0) {
+          a.ore = 0; a.depleted = true;
+          addLog('一颗富矿小行星已被采空，矿脉枯竭。');
+          beep(440, 0.2, 'square');
+        }
+        break;
+      }
+    }
+  }
+  asteroids.forEach(function (a) { a.rot += a.spin * dt; });
+
+  // 燃料耗尽且远离母舰：任务失败
+  if (ship.fuel <= 0 && dSt >= station.r + 90) endGame(false);
+}
+
+function endGame(won) {
+  state = won ? 'won' : 'lost';
+  const title = document.getElementById('endTitle');
+  const text = document.getElementById('endText');
+  const stats = document.getElementById('endStats');
+  const summary = '用时 ' + fmtTime(missionTime) + ' · 信标 ' + beaconsFound + '/' + BEACON_TOTAL +
+    ' · 矿石 ' + Math.floor(ship.ore) + ' · 数据 ' + ship.data + ' · 遗物 ' + ship.relics;
+  if (won) {
+    title.textContent = '任务完成 · MISSION COMPLETE';
+    text.textContent = '全部 5 座信标已被激活，「萤火号」平安返回母舰「归雁号」。' +
+      '赫利俄斯星系的星图从此多了一条属于你的航线。';
+    beep(523, 0.2, 'sine'); setTimeout(function () { beep(659, 0.2, 'sine'); }, 180);
+    setTimeout(function () { beep(784, 0.35, 'sine'); }, 360);
+  } else {
+    title.textContent = '任务失败 · 漂流深空';
+    text.textContent = '燃料耗尽，「萤火号」在远离母舰的深空中缓缓漂流。' +
+      '别灰心——规划好补给路线再出发，信标还在等你。';
+    beep(220, 0.5, 'sawtooth');
+  }
+  stats.textContent = summary;
+  document.getElementById('endOverlay').classList.remove('hidden');
+}
+
+// ---------- 渲染 ----------
+function render(t) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // 相机跟随飞船
+  const tx = clamp(ship ? ship.x - canvas.width / 2 : WORLD_W / 2, 0, Math.max(0, WORLD_W - canvas.width));
+  const ty = clamp(ship ? ship.y - canvas.height / 2 : WORLD_H / 2, 0, Math.max(0, WORLD_H - canvas.height));
+  cam.x = tx; cam.y = ty;
+  ctx.save();
+  ctx.translate(-tx, -ty);
+
+  // 星空
+  stars.forEach(function (s) {
+    const a = 0.4 + 0.6 * Math.abs(Math.sin(t * 0.8 + s.tw));
+    ctx.globalAlpha = a;
+    ctx.fillStyle = s.c;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // 恒星（光晕 + 本体）
+  const g = ctx.createRadialGradient(sun.x, sun.y, 10, sun.x, sun.y, sun.r + 120);
+  g.addColorStop(0, 'rgba(255, 190, 80, 0.55)');
+  g.addColorStop(0.5, 'rgba(255, 140, 60, 0.18)');
+  g.addColorStop(1, 'rgba(255, 120, 40, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(sun.x, sun.y, sun.r + 120, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffb84d';
+  ctx.beginPath(); ctx.arc(sun.x, sun.y, sun.r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffd98a';
+  ctx.beginPath(); ctx.arc(sun.x - 18, sun.y - 14, sun.r * 0.62, 0, Math.PI * 2); ctx.fill();
+  drawLabel(sun.name, sun.x, sun.y + sun.r + 22);
+
+  // 行星
+  planets.forEach(function (p) {
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath(); ctx.arc(p.x - p.r * 0.25, p.y - p.r * 0.2, p.r * 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x + p.r * 0.3, p.y + p.r * 0.25, p.r * 0.18, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 4, 0, Math.PI * 2); ctx.stroke();
+    drawLabel(p.name + (p.visited ? ' ✓' : ''), p.x, p.y + p.r + 20);
+  });
+
+  // 母舰
+  ctx.save();
+  ctx.translate(station.x, station.y);
+  ctx.rotate(Math.sin(t * 0.5) * 0.08);
+  ctx.fillStyle = '#8fa8d8';
+  ctx.fillRect(-34, -10, 68, 20);
+  ctx.fillStyle = '#ffd76a';
+  ctx.fillRect(-10, -22, 20, 12);
+  ctx.fillStyle = '#5a7ec9';
+  ctx.beginPath(); ctx.arc(38, 0, 10, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-38, 0, 10, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(127, 212, 255, 0.5)';
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath(); ctx.arc(station.x, station.y, station.r + 90, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  drawLabel(station.name + ' · 补给区', station.x, station.y + station.r + 24);
+
+  // 信标
+  beacons.forEach(function (b) {
+    const pulse = 0.6 + 0.4 * Math.sin(t * 3 + b.x);
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = b.on ? '#37d67a' : 'rgba(255, 215, 106, ' + pulse + ')';
+    ctx.fillRect(-11, -11, 22, 22);
+    ctx.strokeStyle = b.on ? '#37d67a' : '#ffd76a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-16, -16, 32, 32);
+    ctx.restore();
+    drawLabel(b.name + (b.on ? ' ✓' : ''), b.x, b.y + 34);
+  });
+
+  // 异常点
+  anomalies.forEach(function (a) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2 + a.y);
+    ctx.strokeStyle = 'rgba(184, 166, 217, ' + (0.5 + 0.5 * pulse) + ')';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(a.x, a.y, a.r * 0.55, t, t + Math.PI * 1.4); ctx.stroke();
+    ctx.fillStyle = '#b8a6d9';
+    ctx.beginPath(); ctx.arc(a.x, a.y, 4, 0, Math.PI * 2); ctx.fill();
+    drawLabel(a.name + (a.visited ? ' ✓' : ''), a.x, a.y + a.r + 20);
+  });
+
+  // 小行星
+  asteroids.forEach(function (a) {
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.rotate(a.rot);
+    ctx.fillStyle = a.depleted ? '#4a4a55' : '#9a8a76';
+    ctx.beginPath();
+    for (let i = 0; i < 7; i++) {
+      const ang = (i / 7) * Math.PI * 2;
+      const rr = a.r * (0.8 + 0.25 * Math.sin(i * 2.3 + a.x));
+      if (i === 0) ctx.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+      else ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+    }
+    ctx.closePath(); ctx.fill();
+    if (!a.depleted) {
+      ctx.fillStyle = '#ffd76a';
+      ctx.beginPath(); ctx.arc(-a.r * 0.3, -a.r * 0.2, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(a.r * 0.35, a.r * 0.3, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  });
+
+  // 自动导航目标
+  if (navTarget && state === 'playing') {
+    ctx.strokeStyle = '#7fd4ff';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(navTarget.x, navTarget.y, 12 + 3 * Math.sin(t * 5), 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(navTarget.x - 18, navTarget.y); ctx.lineTo(navTarget.x + 18, navTarget.y);
+    ctx.moveTo(navTarget.x, navTarget.y - 18); ctx.lineTo(navTarget.x, navTarget.y + 18);
+    ctx.stroke();
+  }
+
+  // 飞船
+  if (ship) drawShip(t);
+
+  ctx.restore();
+
+  // 暂停提示
+  if (state === 'paused') {
+    ctx.fillStyle = 'rgba(3, 5, 12, 0.55)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#ffd76a';
+    ctx.font = 'bold 34px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('已 暂 停', canvas.width / 2, canvas.height / 2);
+    ctx.font = '15px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#dfe8ff';
+    ctx.fillText('按 P 或点击「继续」恢复', canvas.width / 2, canvas.height / 2 + 34);
+  }
+}
+
+function drawShip(t) {
+  ctx.save();
+  ctx.translate(ship.x, ship.y);
+  ctx.rotate(ship.angle);
+  const thrusting = (keys['w'] || keys['a'] || keys['s'] || keys['d'] ||
+    keys['arrowup'] || keys['arrowdown'] || keys['arrowleft'] || keys['arrowright'] || navTarget);
+  if (thrusting && ship.fuel > 0 && state === 'playing') {
+    const fl = 14 + 8 * Math.sin(t * 30);
+    ctx.fillStyle = '#ff9a3d';
+    ctx.beginPath();
+    ctx.moveTo(-12, 6); ctx.lineTo(-12 - fl, 0); ctx.lineTo(-12, -6);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#e8f0ff';
+  ctx.beginPath();
+  ctx.moveTo(18, 0); ctx.lineTo(-12, 10); ctx.lineTo(-6, 0); ctx.lineTo(-12, -10);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#37d67a';
+  ctx.beginPath(); ctx.arc(2, 0, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawLabel(text, x, y) {
+  ctx.font = '13px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(223, 232, 255, 0.9)';
+  ctx.fillText(text, x, y);
+}
+
+// ---------- 小地图 ----------
+function drawMinimap() {
+  const sx = mini.width / WORLD_W, sy = mini.height / WORLD_H;
+  mctx.clearRect(0, 0, mini.width, mini.height);
+  mctx.fillStyle = '#ffb84d';
+  mctx.beginPath(); mctx.arc(sun.x * sx, sun.y * sy, 5, 0, Math.PI * 2); mctx.fill();
+  planets.forEach(function (p) {
+    mctx.fillStyle = p.color;
+    mctx.beginPath(); mctx.arc(p.x * sx, p.y * sy, 3, 0, Math.PI * 2); mctx.fill();
+  });
+  mctx.fillStyle = '#8fa8d8';
+  mctx.fillRect(station.x * sx - 3, station.y * sy - 3, 6, 6);
+  beacons.forEach(function (b) {
+    mctx.fillStyle = b.on ? '#37d67a' : '#ffd76a';
+    mctx.fillRect(b.x * sx - 2, b.y * sy - 2, 4, 4);
+  });
+  anomalies.forEach(function (a) {
+    mctx.fillStyle = '#b8a6d9';
+    mctx.beginPath(); mctx.arc(a.x * sx, a.y * sy, 2, 0, Math.PI * 2); mctx.fill();
+  });
+  if (ship) {
+    mctx.fillStyle = '#ffffff';
+    mctx.beginPath(); mctx.arc(ship.x * sx, ship.y * sy, 3.5, 0, Math.PI * 2); mctx.fill();
+    mctx.strokeStyle = '#ffffff';
+    mctx.beginPath(); mctx.arc(ship.x * sx, ship.y * sy, 6, 0, Math.PI * 2); mctx.stroke();
+  }
+}
+
+// ---------- HUD ----------
+function updateHud() {
+  if (!ship) return;
+  document.getElementById('hudFuel').textContent = Math.ceil(ship.fuel);
+  document.getElementById('hudOre').textContent = Math.floor(ship.ore);
+  document.getElementById('hudData').textContent = ship.data;
+  document.getElementById('hudRelic').textContent = ship.relics;
+  document.getElementById('hudBeacon').textContent = beaconsFound + ' / ' + BEACON_TOTAL;
+  document.getElementById('hudTime').textContent = fmtTime(missionTime);
+  const fill = document.getElementById('fuelFill');
+  fill.style.width = (ship.fuel / FUEL_MAX * 100) + '%';
+  fill.classList.toggle('low', ship.fuel < 25);
+}
+
+// ---------- 启动 ----------
+resetGame();
+state = 'menu';
+document.getElementById('menuOverlay').classList.remove('hidden');
+requestAnimationFrame(step);
+</script>
+</body>
+</html>
